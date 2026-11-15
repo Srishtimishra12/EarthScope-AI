@@ -1,82 +1,108 @@
 import sys
 import numpy as np
 import matplotlib.pyplot as plt
+from scipy.stats import linregress
 
-def calculate_trend(years, temperature):
-    slope, intercept = np.polyfit(years, temperature, 1)
+# Global variable dictionary simulating selection of different mission assets
+MISSIONS_DB = {
+    "aqua-modis": {"name": "Sea Surface Temperature (SST)", "unit": "°C", "data": [21.2, 21.4, 21.5, 21.9, 22.3, 22.6]},
+    "grace-fo": {"name": "Ice Sheet Mass Anomaly", "unit": "Gt", "data": [0.0, -120.4, -240.8, -390.1, -510.5, -670.2]},
+    "oco-2": {"name": "Atmospheric Column CO2", "unit": "ppm", "data": [412.5, 415.1, 417.8, 420.2, 422.6, 425.1]}
+}
+
+def analyze_trends(years, values):
+    """
+    Computes slope (How Much) and p-value (Scientific Significance).
+    Scientists call a change 'significant' if p-value < 0.05 (95% confidence).
+    """
+    slope, intercept, r_value, p_value, std_err = linregress(years, values)
+    is_significant = p_value < 0.05
+    return slope, intercept, p_value, is_significant
+
+def display_dashboard(mission_id, region, years, values):
+    slope, intercept, p_value, is_sig = analyze_trends(years, values)
+    meta = MISSIONS_DB[mission_id]
+    
+    print(f"\n=======================================================")
+    print(f"🌍 EARTH SCIENCE METRICS ANALYZER - APEX HORIZON")
+    print(f"=======================================================")
+    print(f" [WHAT]  Variable   : {meta['name']}")
+    print(f" [WHERE] Region     : {region}")
+    print(f" [WHEN]  Time Range : {years[0]} to {years[-1]}")
+    print(f"-------------------------------------------------------")
+    print(f" 📈 [HOW MUCH] Trend Rate : {slope:+.4f} {meta['unit']}/year")
+    print(f" 🔬 [SIGNIFICANCE] P-Value: {p_value:.4f}")
+    print(f" 📢 [DECISION] Status     : {'🔴 SCIENTIFICALLY SIGNIFICANT CHANGE' if is_sig else '⚪ NOT STATISTICALLY SIGNIFICANT'}")
+    print(f"=======================================================\n")
     return slope, intercept
 
-def show_help():
-    print("\n=== Trend Detective: Command Mode ===")
-    print("  status    - Check current dataset and trend slope")
-    print("  plot      - Generate and save the trend analysis graph")
-    print("  forecast  - Predict future temperatures (next 5 years)")
-    print("  help      - Display this command manual")
-    print("  exit      - Terminate the script cleanly")
-    print("=====================================\n")
-
 def main():
-    # Initial Core Dataset
+    # Baseline active configuration
+    current_mission = "aqua-modis"
+    current_region = "North Atlantic Anomalous Zone (Grid: 45N, 30W)"
     years = np.array([2020, 2021, 2022, 2023, 2024, 2025])
-    temperature = np.array([25.1, 25.4, 25.8, 26.0, 26.5, 26.9])
     
-    print("Initializing Trend Detective Command Mode...")
-    show_help()
+    print("Launching Earth System Science Analytics Dashboard...")
     
     while True:
         try:
-            # Persistent interactive command loop
-            cmd = input("detective-mode $ ").strip().lower()
+            cmd = input("earth-engine $ ").strip().lower()
+            if not cmd: continue
             
-            if not cmd:
-                continue
-                
             if cmd == "exit":
-                print("Exiting Command Mode. Goodbye!")
+                print("Shutting down core telemetry. System safe.")
                 break
                 
-            elif cmd == "help":
-                show_help()
-                
+            elif cmd == "select":
+                print("\nAvailable Mission Variables:")
+                for k, v in MISSIONS_DB.items():
+                    print(f"  {k:12} -> {v['name']}")
+                choice = input("Enter mission ID: ").strip()
+                if choice in MISSIONS_DB:
+                    current_mission = choice
+                    print(f"[SUCCESS] Switched variable targeting context to: {MISSIONS_DB[choice]['name']}")
+                else:
+                    print("[ERROR] Mission vector invalid.")
+                    
+            elif cmd == "where":
+                new_region = input("Specify target coordinates/region profile: ").strip()
+                if new_region:
+                    current_region = new_region
+                    print(f"[SUCCESS] Spatial target localized to: {current_region}")
+                    
             elif cmd == "status":
-                slope, _ = calculate_trend(years, temperature)
-                print(f"\n[STATUS] Data points: {len(years)} years tracked (2020-2025)")
-                print(f"[STATUS] Current Slope: {slope:.4f}°C/year")
-                print(f"[STATUS] Climate Signal: {'Temperature is increasing' if slope > 0 else 'Stable/Decreasing'}\n")
+                values = np.array(MISSIONS_DB[current_mission]["data"])
+                display_dashboard(current_mission, current_region, years, values)
                 
             elif cmd == "plot":
-                print("Generating fresh visualization...")
-                slope, intercept = calculate_trend(years, temperature)
-                plt.figure(figsize=(8, 5))
-                plt.scatter(years, temperature, color='red', label='Actual Records')
-                plt.plot(years, slope * years + intercept, color='blue', linestyle='--', label='Regression Line')
-                plt.title('Temperature Trend Analysis - Apex Horizon')
-                plt.xlabel('Year')
-                plt.ylabel('Temperature (°C)')
+                values = np.array(MISSIONS_DB[current_mission]["data"])
+                meta = MISSIONS_DB[current_mission]
+                slope, intercept, p_value, is_sig = analyze_trends(years, values)
+                
+                plt.figure(figsize=(9, 5))
+                plt.scatter(years, values, color='darkorange', s=100, label='Observations')
+                plt.plot(years, slope * years + intercept, color='navy', linestyle='-', linewidth=2, 
+                         label=f"Trend ({slope:+.3f} {meta['unit']}/yr)")
+                
+                sig_text = "Significant (p < 0.05)" if is_sig else "Not Significant"
+                plt.title(f"{meta['name']} Change Over Time\nLocation: {current_region} [{sig_text}]")
+                plt.xlabel("Timeline (Years)")
+                plt.ylabel(f"Measured Delta ({meta['unit']})")
+                plt.grid(True, linestyle=':')
                 plt.legend()
-                plt.grid(True)
                 
-                output_file = 'temperature_trend.png'
-                plt.savefig(output_file, dpi=300)
+                fn = f"{current_mission}_analysis.png"
+                plt.savefig(fn, dpi=300, bbox_inches='tight')
                 plt.close()
-                print(f"[SUCCESS] Plot compiled and exported safely to '{output_file}'\n")
-                
-            elif cmd == "forecast":
-                slope, intercept = calculate_trend(years, temperature)
-                future_years = np.array([2026, 2027, 2028, 2029, 2030])
-                predictions = slope * future_years + intercept
-                print("\n=== 5-Year Predictive Forecast ===")
-                for y, p in zip(future_years, predictions):
-                    print(f"  Year {y}: {p:.2f}°C (Estimated)")
-                print("==================================\n")
+                print(f"[SUCCESS] Visual evidence matrix rendered cleanly to: '{fn}'\n")
                 
             else:
-                print(f"[ERROR] Unknown instruction '{cmd}'. Type 'help' for valid options.")
+                print("Valid instructions: select | where | status | plot | exit")
                 
         except KeyboardInterrupt:
-            print("\n[SYSTEM] KeyboardInterrupt caught. Use 'exit' to quit safely.")
+            print("\n[ALERT] System Interrupted. Use 'exit' to safe-close.")
         except Exception as e:
-            print(f"[ALERT] Execution failure: {e}")
+            print(f"[CRITICAL ERROR] Core analytical fault: {e}")
 
 if __name__ == "__main__":
     main()
